@@ -1,4 +1,5 @@
 "use client";
+import "./login.css";
 
 import {SealHistory} from "@/components/seal-history";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -434,6 +435,13 @@ function AccessForm({ bootstrap, onSuccess }: { bootstrap: boolean; onSuccess: (
     } catch (cause) { setError(cause instanceof Error ? cause.message : "No se pudo iniciar sesión."); }
     finally { setSaving(false); }
   }
-  return <main className="grid min-h-screen place-items-center bg-slate-50 px-5"><section className="w-full max-w-md rounded-2xl border bg-white p-7 shadow-sm"><div className="text-center"><img src="/controles-varios-sk/logo-mecha-192.png?v=20261007-2" alt="" aria-hidden="true" className="mx-auto h-16 w-16 rounded-2xl" /><h1 className="mt-4 text-2xl font-semibold">CONTROL EXPLOSIVOS SK</h1><p className="mt-1 text-sm text-slate-500">{bootstrap ? "Crear administrador inicial" : "INICIAR SESIÓN"}</p></div><form onSubmit={submit} className="mt-6 space-y-4">{bootstrap && <label className="block text-sm font-medium">NOMBRE COMPLETO<Input name="nombre" required className="mt-1.5" /></label>}<label className="block text-sm font-medium">USUARIO<Input name="usuario" required autoComplete="username" className="mt-1.5" /></label><label className="block text-sm font-medium">CONTRASEÑA<Input name="password" type="password" required minLength={8} autoComplete={bootstrap ? "new-password" : "current-password"} className="mt-1.5" /></label>{error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}<Button className="h-11 w-full bg-[#0d2c3e]" disabled={saving}>{saving && <Loader2 className="h-4 w-4 animate-spin" />}{bootstrap ? "CREAR ADMINISTRADOR" : "INGRESAR"}</Button></form></section></main>;
+  return <main className="skLoginPage">
+    <section className="skLoginCard">
+      <div className="skLoginHero fullTitle">
+        <h1>CONTROL EXPLOSIVOS SK</h1>
+        <img src="/controles-varios-sk/logo-mecha-192.png?v=20261007-2" alt="" width={144} height={144} className="skLoginLogo" />
+      </div>
+      <p className="skLoginIntro">{bootstrap ? "Crear administrador inicial" : "INICIAR SESIÓN"}</p>
+      <form onSubmit={submit}>{bootstrap && <label className="block text-sm font-medium">NOMBRE COMPLETO<Input name="nombre" required className="mt-1.5" /></label>}<label className="block text-sm font-medium">USUARIO<Input name="usuario" required autoComplete="username" className="mt-1.5" /></label><label className="block text-sm font-medium">CONTRASEÑA<Input name="password" type="password" required minLength={8} autoComplete={bootstrap ? "new-password" : "current-password"} className="mt-1.5" /></label>{error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}<Button className="h-11 w-full bg-[#0d2c3e]" disabled={saving}>{saving && <Loader2 className="h-4 w-4 animate-spin" />}{bootstrap ? "CREAR ADMINISTRADOR" : "INGRESAR"}</Button></form></section></main>;
 }
 
