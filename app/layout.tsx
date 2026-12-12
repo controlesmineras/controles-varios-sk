@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import "./globals.css";
+import "./login.css";
 import { OfflineShell } from "@/components/offline-shell";
 
 export const metadata: Metadata = {

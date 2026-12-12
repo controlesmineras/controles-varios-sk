@@ -1,5 +1,4 @@
 "use client";
-import "./login.css";
 
 import {SealHistory} from "@/components/seal-history";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
