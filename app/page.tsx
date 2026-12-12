@@ -438,7 +438,7 @@ function AccessForm({ bootstrap, onSuccess }: { bootstrap: boolean; onSuccess: (
     <section className="skLoginCard">
       <div className="skLoginHero fullTitle">
         <h1>CONTROL EXPLOSIVOS SK</h1>
-        <img src="/controles-varios-sk/logo-mecha-192.png?v=20261007-2" alt="" width={144} height={144} className="skLoginLogo" />
+        <img src="/controles-varios-sk/logo-mecha-512.png?v=20261212-1" alt="" width={144} height={144} className="skLoginLogo" />
       </div>
       <p className="skLoginIntro">{bootstrap ? "Crear administrador inicial" : "INICIAR SESIÓN"}</p>
       <form onSubmit={submit}>{bootstrap && <label className="block text-sm font-medium">NOMBRE COMPLETO<Input name="nombre" required className="mt-1.5" /></label>}<label className="block text-sm font-medium">USUARIO<Input name="usuario" required autoComplete="username" className="mt-1.5" /></label><label className="block text-sm font-medium">CONTRASEÑA<Input name="password" type="password" required minLength={8} autoComplete={bootstrap ? "new-password" : "current-password"} className="mt-1.5" /></label>{error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}<Button className="h-11 w-full bg-[#0d2c3e]" disabled={saving}>{saving && <Loader2 className="h-4 w-4 animate-spin" />}{bootstrap ? "CREAR ADMINISTRADOR" : "INGRESAR"}</Button></form></section></main>;
