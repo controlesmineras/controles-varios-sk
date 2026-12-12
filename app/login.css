@@ -1,0 +1,226 @@
+/* Pantalla de acceso de las apps SK. Los estilos dejan de aplicarse al entrar. */
+main.skLoginPage{
+  --login-space:clamp(14px,3vw,28px);
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  justify-content:safe center;
+  padding:var(--login-space);
+  background:
+    radial-gradient(ellipse 36% 62% at 15% 46%,#fcfdff,#f1f6faab 52%,transparent),
+    radial-gradient(ellipse 36% 68% at 85% 48%,#04304d,#02193098 52%,transparent),
+    linear-gradient(112deg,#d1deea 1%,#e6eef3 28%,#b6ccda 39%,#204966 53%,#011327 67%,#000b1d) #edf3f8;
+  color:#102f45;
+  font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+  box-sizing:border-box;
+}
+.skLoginPage{
+  min-height:100vh;
+  min-height:100dvh;
+}
+.skLoginPage .skLoginCard{
+  position:relative;
+  width:min(100%,450px);
+  max-width:450px;
+  flex:none;
+  margin:0 auto;
+  --card-padding:28px;
+  padding:var(--card-padding);
+  border:1px solid #b9c8d5;
+  border-radius:17px;
+  background:white;
+  box-shadow:0 18px 54px #001a3330,0 3px 10px #09213816;
+  text-align:center;
+  color:#102f45;
+  --mark-width:min(450px,calc(44vw - 198px));
+  --mark-offset:calc(25vw - 112.5px);
+}
+/* Marcas decorativas fuera de la tarjeta, sin interceptar toques. */
+.skLoginPage .skLoginCard::before,
+.skLoginPage .skLoginCard::after{
+  content:"";
+  position:absolute;
+  top:50%;
+  pointer-events:none;
+  width:var(--mark-width);
+  background-position:center;
+  background-repeat:no-repeat;
+  opacity:.68;
+}
+.skLoginPage .skLoginCard::before{
+  right:calc(100% + var(--mark-offset));
+  translate:50% -50%;
+  aspect-ratio:1180/307;
+  background-image:url("./branding/logo-sk.webp");
+  background-size:contain;
+}
+.skLoginPage .skLoginCard::after{
+  left:calc(100% + var(--mark-offset));
+  translate:-50% -50%;
+  width:calc(var(--mark-width) * .965);
+  aspect-ratio:1.42;
+  background-image:url("./branding/logo-desmin.webp");
+  background-size:cover;
+  background-position:62% center;
+  mask-image:linear-gradient(to right,transparent,#000 10%,#000 90%,transparent),
+             linear-gradient(to bottom,transparent,#000 9%,#000 86%,transparent);
+  mask-composite:intersect;
+}
+/* La tarjeta admite pulsaciones y escritura durante toda la entrada. */
+@media(prefers-reduced-motion:no-preference){
+  .skLoginPage .skLoginCard::before,
+  .skLoginPage .skLoginCard::after{
+    animation:skLoginMarks 1.5s ease-out;
+  }
+  .skLoginPage .skLoginCard{animation:skLoginEntry .28s ease-out}
+  @keyframes skLoginMarks{
+    0%,34%{opacity:1;transform:scale(1.055)}
+    100%{opacity:.68;transform:none}
+  }
+  @keyframes skLoginEntry{from{transform:translateY(4px)}to{transform:none}}
+}
+
+/* La línea pasa por el centro del ícono. La mascota se apoya en ella. */
+.skLoginHero{
+  container-type:inline-size;
+  position:relative;
+  isolation:isolate;
+  --icon-size:clamp(108px,32cqw,144px);
+  margin:calc(-1 * var(--card-padding)) calc(-1 * var(--card-padding)) 0;
+  padding:var(--card-padding) 0 0;
+}
+.skLoginHero::before{
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:0 0 calc(var(--icon-size) / 2);
+  border-radius:16px 16px 0 0;
+  border-bottom:3px solid #ffc31a;
+  background:
+    repeating-radial-gradient(ellipse 128px 78px at -17% 0%,transparent 0 8px,#89cdec22 8.5px 9px,transparent 9.5px 11px) left top/28% 100% no-repeat,
+    repeating-radial-gradient(ellipse 97px 100px at 122% 137%,transparent 0 9px,#89cdec22 9.5px 10px,transparent 10.5px 12px) right top/28% 100% no-repeat,
+    radial-gradient(ellipse at 50% 105%,#205477,#11354d 56%,#0a253a);
+}
+.skLoginHero::after{
+  content:"";
+  position:absolute;
+  bottom:calc(var(--icon-size) / 2 + 1.5px);
+  right:calc(25% - var(--icon-size) * .605);
+  width:calc(var(--icon-size) * .71);
+  aspect-ratio:1;
+  transform:translateY(11%);
+  background:url("./branding/armadillo-inicio.webp") center/contain no-repeat;
+  pointer-events:none;
+}
+.skLoginCard .skLoginHero h1{
+  font:800 clamp(22px,8cqw,36px)/1.2 system-ui,-apple-system,"Segoe UI",sans-serif;
+  letter-spacing:.025em;
+  text-align:center;
+  margin:0;
+  padding:0 8px;
+  color:#fff;
+}
+.skLoginCard .skLoginHero.longTitle h1{font-size:7.25cqw;letter-spacing:.01em}
+.skLoginCard .skLoginHero.fullTitle h1{font-size:6.1cqw;letter-spacing:normal}
+.skLoginCard .skLoginHero .skLoginLogo{
+  display:block;
+  width:var(--icon-size);
+  height:var(--icon-size);
+  border-radius:22%;
+  object-fit:contain;
+  padding:0;
+  border:0;
+  margin:clamp(18px,5cqw,22px) auto 0;
+  background:#0b273c;
+  box-shadow:0 0 0 4px #fff,0 7px 16px #00193235;
+}
+@media(max-height:700px){
+  .skLoginHero{--icon-size:clamp(100px,28cqw,120px)}
+}
+.skLoginPage .skLoginCard>.skLoginIntro{
+  margin:14px 0 22px;
+  font-size:1rem;
+  line-height:1.35;
+  color:#627382;
+}
+.skLoginPage .skLoginCard form:not([hidden]){
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:16px;
+  width:100%;
+  padding:0;
+  margin:0;
+  text-align:left;
+  color:#172033;
+  background:none;
+  border:0;
+  box-shadow:none;
+}
+.skLoginPage .skLoginCard form label{
+  margin:0;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:7px;
+  font-size:.875rem;
+  line-height:1.35;
+  font-weight:500;
+  letter-spacing:normal;
+  text-transform:uppercase;
+  color:#172033;
+}
+.skLoginPage .skLoginCard form input{
+  margin:0;
+  width:100%;
+  min-width:0;
+  min-height:43px;
+  padding:9px 11px;
+  border:1px solid #cbd3da;
+  border-radius:8px;
+  background:white;
+  font:400 1rem/1.35 system-ui,sans-serif;
+  color:#172033;
+  text-transform:none;
+  letter-spacing:normal;
+}
+.skLoginPage .skLoginCard form input:read-only{background:#f0f4f6}
+.skLoginPage .skLoginCard form button{
+  margin:0;
+  width:100%;
+  min-height:48px;
+  padding:11px 15px;
+  border:0;
+  border-radius:9px;
+  background:#102f45;
+  color:white;
+  font:700 .875rem/1.3 system-ui,sans-serif;
+  text-transform:uppercase;
+  cursor:pointer;
+}
+.skLoginPage .skLoginCard form button:disabled{opacity:.65;cursor:default}
+.skLoginPage .skLoginCard form button:enabled:hover{background:#174660}
+.skLoginPage .skLoginCard :is(input,button):focus-visible{outline:3px solid #2486a6;outline-offset:2px}
+
+/* En el teléfono las marcas van sobre la tarjeta, nunca detrás de los campos. */
+@media(max-width:850px){
+  main.skLoginPage{
+    --login-band:clamp(92px,27vw,128px);
+    padding-top:calc(var(--login-space) + var(--login-band));
+    background:linear-gradient(90deg,#e6eef3,#f7fafc 34%,#acc8da 44%,#073353 55%,#011a32 61%,#000b1d);
+  }
+  .skLoginPage .skLoginCard{
+    --mark-width:44%;
+  }
+  .skLoginPage .skLoginCard::before,
+  .skLoginPage .skLoginCard::after{
+    top:calc(var(--login-band) / -2);
+    translate:0 -50%;
+  }
+  .skLoginPage .skLoginCard::before{left:2%;right:auto}
+  .skLoginPage .skLoginCard::after{right:6%;left:auto;width:min(35%,144px)}
+}
+@media(max-width:540px),(max-height:680px){
+  .skLoginPage .skLoginCard{--card-padding:20px}
+  .skLoginPage .skLoginCard form:not([hidden]){gap:14px}
+  .skLoginPage .skLoginCard>.skLoginIntro{margin:12px 0 19px}
+}

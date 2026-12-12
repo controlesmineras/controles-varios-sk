@@ -13,7 +13,7 @@ async function collect(directory) {
   for (const entry of (await readdir(directory, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
     const filename = path.join(directory, entry.name);
     if (entry.isDirectory()) await collect(filename);
-    else if (entry.name !== "sw.js" && /\.(js|css|woff2?|ttf|png|jpe?g|svg|ico|webmanifest)$/.test(entry.name)) {
+    else if (entry.name !== "sw.js" && /\.(js|css|woff2?|ttf|png|webp|jpe?g|svg|ico|webmanifest)$/.test(entry.name)) {
       assets.add(root + path.relative(out, filename).split(path.sep).join("/"));
       hash.update(filename.slice(out.length)).update(await readFile(filename));
     }
