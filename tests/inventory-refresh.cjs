@@ -4,7 +4,7 @@ const root = path.resolve(__dirname, '..');
 const deferred = () => { let resolve; const promise = new Promise(r => resolve = r); return { promise, resolve }; };
 const inventory = location => ({ INDUGEL: [{ id: 'reentered', serial: 30288, verificado: true, ubicacion: location, movimientos: [] }], ANFO: [], 'MECHA DE SEGURIDAD': [], DETONADORES: [], SELLOS: [] });
 const surface = 'Polvorín superficie', interior = 'Polvorín interior de mina';
-function harness() {
+function harness(revista = {}) {
   const slots = [], effects = []; let cursor = 0, changed = true, tree;
   const window = new EventTarget(), document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
   const navigator = { onLine: true }, local = new Map([['control_explosivos_token', 'session']]);
@@ -30,7 +30,7 @@ function harness() {
     'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
     '@/lib/backend': backend,
     '@/lib/offline-store': { getLocal: async (_key, fallback) => fallback },
-    '@/lib/use-revista': { useRevista: () => ({ active: false, ready: true, checked: () => false }) },
+    '@/lib/use-revista': { useRevista: () => ({ active: false, ready: true, checked: () => false, ...revista }) },
     '@/lib/inventory-order': { compareInventory: () => 0, inventoryOrderLabels: { TRASLADO: 'Traslado' }, inventoryOrderOptions: ['TRASLADO'], transferDate: () => '' },
   };
   const code = ts.transpileModule(fs.readFileSync(path.join(root, 'app/page.tsx'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
@@ -53,6 +53,31 @@ function harness() {
   };
 }
 const tests = [], test = (name, run) => tests.push({name, run});
+const updateButton = h => h.nodes().find(node => node.type === 'UpdateAppButton').props;
+test('Actualizar app está visible para el operador y espera la sincronización en curso', async () => {
+  const h = harness(); await h.settle();
+  assert.match(updateButton(h).blocked, /sincronización/);
+  assert.equal(await updateButton(h).beforeReload(), false);
+  h.finish(); await h.settle();
+  assert.equal(updateButton(h).blocked, undefined);
+  assert.equal(await updateButton(h).beforeReload(), true);
+  assert.equal(h.calls, 1);
+});
+test('un borrador de revista impide aplicar la actualización', async () => {
+  const h = harness({ active: true, dirty: true }); await h.settle(); h.finish(); await h.settle();
+  assert.match(updateButton(h).blocked, /revista/);
+});
+test('Actualizar app espera que se confirmen los registros pendientes antes de recargar', async () => {
+  const h = harness(); await h.settle(); h.finish(); await h.settle();
+  h.save(interior, 1);
+  h.navigator.onLine = false;
+  assert.equal(await updateButton(h).beforeReload(), false);
+  h.navigator.onLine = true;
+  h.setSync(async () => ({ records: inventory(interior), pending: 1, issues: [{ message: 'Pendiente de revisión' }] }));
+  assert.equal(await updateButton(h).beforeReload(), false);
+  h.setSync(async () => { h.save(interior, 0); return { records: inventory(interior), pending: 0, issues: [] }; });
+  assert.equal(await updateButton(h).beforeReload(), true);
+});
 test('guardar un traslado refresca Indugel aunque otra sincronización siga esperando', async () => {
   const h = harness(); await h.settle(); assert.deepEqual(h.counts(), ['1', '1']); assert.equal(h.calls, 1);
   h.save(interior); await h.onSaved(); await h.settle();

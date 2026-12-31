@@ -15,7 +15,7 @@ Después de un inicio correcto, el dispositivo guarda la sesión y el verificado
 
 En una instalación nueva, abre la app instalada con internet e inicia sesión una vez. No basta con haber ingresado desde otro navegador o dispositivo. Borrar los datos del navegador o de la app elimina sus copias locales.
 
-GitHub Pages ejecuta `node scripts/build-offline-shell.mjs` después de `next build`. Si se compila manualmente, se debe ejecutar ese mismo paso antes de publicar `out/`. Las actualizaciones listas se anuncian con ACTUALIZAR APP, para poder guardar primero un registro que esté en edición.
+GitHub Pages ejecuta `node scripts/build-offline-shell.mjs` después de `next build`. Si se compila manualmente, se debe ejecutar ese mismo paso antes de publicar `out/`. **ACTUALIZAR APP** aparece debajo de **INGRESAR** y, dentro de la app, junto a **SINCRONIZAR**. Al tocarlo se comprueba la versión aunque no haya un aviso. Cuando hay una actualización lista, el botón se resalta en amarillo. **Ahora no** permite seguir trabajando. **Aplicar actualización** recarga la app con la nueva versión. Con la sesión iniciada se comprueban los pendientes y se intenta sincronizarlos antes de recargar. Si hay una revista sin guardar o no se pueden sincronizar los registros, se conserva la pantalla abierta.
 
 ## Confirmación de pendientes
 
