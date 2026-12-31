@@ -10,6 +10,12 @@
 
 El archivo JSON contiene los registros, usuarios, contraseñas cifradas y sesiones. No debe compartirse ni editarse manualmente. La primera persona que ingrese crea el administrador inicial; después, solo un administrador puede otorgar nuevos accesos.
 
+## Invitaciones desde Personal de SK Web (API 10)
+
+Desde **Accesos → Invitar desde Personal de SK Web**, la cuenta principal de Explosivos busca al funcionario por nombre o documento, selecciona su rol y copia el enlace. El funcionario dispone de 24 horas para elegir su contraseña e ingresar con su documento. La cuenta principal puede revocar el enlace mientras esté pendiente. Generar uno nuevo para la misma persona sustituye al anterior.
+
+La consulta usa el mismo lector de Personal que los participantes de precintos. Las cuentas y las invitaciones se guardan en la base de Explosivos. Para actualizar un servicio instalado, publica el `apps-script/Code.gs` en una nueva versión de la implementación existente, conservando su URL y sus propiedades. La prueba `node --test tests/access-invitations.cjs` usa archivos en memoria.
+
 ## Precintos: participantes y directorio externo (API 6)
 
 Actualizar `Code.gs` y editar la implementación activa para publicar una nueva versión conservando su URL. No ejecutar `configurarSistema` ni crear una base nueva.

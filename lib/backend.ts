@@ -215,6 +215,56 @@ export async function deleteRecordConfirmed(tipo:string,record:Record<string,unk
 export const pendingOperations=async()=> (await getOperations()).length;
 export async function listUsers(){return (await request("usersList")).users;}export async function createUser(usuario:string,nombre:string,password:string,rol:string){return request("userCreate",{usuario,nombre,password,rol});}export async function resetUserPassword(usuario:string,password:string){return request("userResetPassword",{usuario,password});}export async function setUserActive(usuario:string,activo:boolean){return request("userSetActive",{usuario,activo});}
 
+export type AccessRole = "OPERADOR" | "ADMINISTRADOR";
+export type AccessPerson = { id: string; documento: string; nombre: string };
+export type AccessInvitation = AccessPerson & { rol: AccessRole; expiresAt: string };
+
+async function invitationRequest(action: string, data: Record<string, unknown> = {}) {
+  if (!navigator.onLine) throw new Error("Conéctate a internet para gestionar el enlace de acceso.");
+  try {
+    return await request(action, data);
+  } catch (error) {
+    if (error instanceof ApiRejection && /operación no reconocida/i.test(error.message)) {
+      throw new Error("El servidor de Explosivos aún no tiene habilitadas las invitaciones.");
+    }
+    throw error;
+  }
+}
+
+export async function searchAccessPeople(query: string): Promise<AccessPerson[]> {
+  const result = await invitationRequest("accessPeopleSearch", { query });
+  if (!Array.isArray(result.people)) throw new Error("No se pudo confirmar la consulta a Personal.");
+  return result.people;
+}
+
+export async function createAccessInvitation(person: AccessPerson, rol: AccessRole): Promise<{ token: string; expiresAt: string }> {
+  const result = await invitationRequest("accessInvitationCreate", { personId: person.id, documento: person.documento, rol });
+  if (!result.token || !result.expiresAt) throw new Error("El servidor no confirmó el enlace de acceso.");
+  return { token: result.token, expiresAt: result.expiresAt };
+}
+
+export async function listAccessInvitations(): Promise<AccessInvitation[]> {
+  const result = await invitationRequest("accessInvitationsList");
+  if (!Array.isArray(result.invitations)) throw new Error("No se pudo confirmar la lista de invitaciones.");
+  return result.invitations;
+}
+
+export async function revokeAccessInvitation(id: string): Promise<void> {
+  await invitationRequest("accessInvitationRevoke", { id });
+}
+
+export function buildAccessInvitationUrl(token: string): string {
+  const url = new URL("/controles-varios-sk/activar-acceso/", window.location.origin);
+  url.hash = new URLSearchParams({ invite: token }).toString();
+  return url.href;
+}
+
+export async function acceptAccessInvitation(inviteToken: string, password: string): Promise<string> {
+  const result = await invitationRequest("accessInvitationAccept", { inviteToken, password, token: "" });
+  if (typeof result.usuario !== "string" || !result.usuario) throw new Error("El servidor no confirmó la activación.");
+  return result.usuario;
+}
+
 export async function listSealPeople():Promise<{people:SealPerson[];warning?:string}>{
  let internal=await getLocal<SealPerson[]>("sealInternalPeople",[]),external=await getLocal<SealPerson[]>("sealExternalPeople",[]),warning="";
  if(navigator.onLine){try{const result=await request("sealPeople");if(!Array.isArray(result.internal)||!Array.isArray(result.external))throw new Error("Directorio incompleto.");if(!result.warning)internal=result.internal;const remote=result.external as SealPerson[];const pending=await getOperations();const queued=pending.filter(op=>op.action==="externalUpsert").map(op=>op.data.person as SealPerson);external=Array.from(new Map([...remote,...queued].map(p=>[p.documento,p])).values());warning=result.warning||"";await setLocal("sealInternalPeople",internal);await setLocal("sealExternalPeople",external);}catch{warning="Directorio sin actualizar: se usan las personas guardadas. Si es la primera consulta, actualiza el servidor de Explosivos.";}}
