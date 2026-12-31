@@ -8,19 +8,22 @@
 6. Configure **Ejecutar como: yo** y **Quién tiene acceso: cualquier persona**.
 7. Copie la URL terminada en `/exec` y péguela en `public/config.js`.
 
-El archivo JSON contiene los registros, usuarios, contraseñas cifradas y sesiones. No debe compartirse ni editarse manualmente. La primera persona que ingrese crea el administrador inicial; después, solo un administrador puede otorgar nuevos accesos.
+El archivo JSON privado contiene registros, usuarios, verificadores de contraseñas y sesiones. La primera persona que ingresa crea la cuenta principal. Solo esa cuenta administra accesos.
 
-## Invitaciones desde Personal de SK Web (API 10)
+## Accesos de Explosivos y Personal de SK Web (API 11)
 
-Desde **Accesos → Invitar desde Personal de SK Web**, la cuenta principal de Explosivos busca al funcionario por nombre o documento, selecciona su rol y copia el enlace. El funcionario dispone de 24 horas para elegir su contraseña e ingresar con su documento. La cuenta principal puede revocar el enlace mientras esté pendiente. Generar uno nuevo para la misma persona sustituye al anterior.
+1. En **Accesos**, escribe al menos dos caracteres del nombre o documento. La búsqueda muestra el total de funcionarios activos de SK Web y hasta veinte coincidencias. Admite apellidos en distinto orden y documentos con puntos, espacios o guiones.
+2. Selecciona al funcionario y elige **Operador** o **Administrador**. Pulsa **Generar enlace** y después **Copiar enlace**. Compártelo únicamente con el destinatario. Para alguien con cuenta activa también puedes usar **Generar enlace** en **Accesos registrados**. Conserva su usuario y su rol.
+3. El funcionario dispone de 24 horas para elegir su contraseña. El enlace sirve una vez. Solo se guarda su huella, así que si se pierde hay que generar otro. El nuevo sustituye al anterior. **Revocar** anula el enlace pendiente. La clave anterior de una cuenta activa sigue vigente hasta guardar la nueva.
+4. **Desactivar** suspende el acceso y permite reactivarlo. **Eliminar acceso** retira la cuenta de Explosivos tras confirmar. Ambas opciones invalidan las sesiones del servidor y los enlaces de esa cuenta. Un equipo desconectado conocerá el cambio al validar su sesión en línea. Las fichas de Personal y los registros históricos se conservan. Se puede volver a invitar a la persona.
 
-La consulta usa el mismo lector de Personal que los participantes de precintos. Las cuentas y las invitaciones se guardan en la base de Explosivos. Para actualizar un servicio instalado, publica el `apps-script/Code.gs` en una nueva versión de la implementación existente, conservando su URL y sus propiedades. La prueba `node --test tests/access-invitations.cjs` usa archivos en memoria.
+Para actualizar el servicio, publica `apps-script/Code.gs` en una versión nueva de la implementación existente, conservando su URL y propiedades. No ejecutes la configuración inicial. La función del editor `verificarDirectorioSKWeb` comprueba la lectura y las búsquedas por nombre y documento. Solo registra el total de fichas activas y el resultado de la verificación. Las pruebas `node --test tests/access-invitations.cjs` usan datos ficticios.
 
 ## Precintos: participantes y directorio externo (API 6)
 
 Actualizar `Code.gs` y editar la implementación activa para publicar una nueva versión conservando su URL. No ejecutar `configurarSistema` ni crear una base nueva.
 
-El servidor de Explosivos consulta **solo lectura** de Personal en `sk-web-central.json`. Si el archivo no es accesible o hay más de uno, establecer `SK_PERSONAL_FILE_ID` en las propiedades del proyecto con el ID del archivo central correcto y conceder acceso de lectura a la cuenta que ejecuta la implementación. No se requiere modificar el servidor de SK Admin.
+El servidor de Explosivos consulta **solo lectura** de Personal en `sk-web-central.json`. Por defecto, selecciona el archivo válido más reciente como SK Web. Para fijar la referencia, establecer `SK_PERSONAL_FILE_ID` en las propiedades del proyecto con el ID del archivo central correcto y conceder acceso de lectura a la cuenta que ejecuta la implementación. No se requiere modificar el servidor de SK Admin.
 
 Los externos se guardan en `externalPeople` dentro de la base propia de Explosivos, por documento. Los precintos guardan copias de los participantes, fecha/hora de la novedad (Colombia), motivo y usuario autenticado que registra. Los registros antiguos y operaciones pendientes previas siguen admitidos; no se inventan participantes ni motivos históricos.
 

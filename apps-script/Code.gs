@@ -30,6 +30,8 @@ function doPost(e) {
     if (action === "accessInvitationAccept") return json_(accessInvitationAccept_(body));
     const user = requireSession_(body.token);
     if (action === "accessPeopleSearch") return json_(accessPeopleSearch_(body,user));
+    if (action === "accessPasswordCreate") return json_(accessPasswordCreate_(body,user));
+    if (action === "userDelete") return json_(userDelete_(body,user));
     if (action === "accessInvitationCreate") return json_(accessInvitationCreate_(body,user));
     if (action === "accessInvitationsList") return json_(accessInvitationsList_(user));
     if (action === "accessInvitationRevoke") return json_(accessInvitationRevoke_(body,user));
@@ -82,7 +84,7 @@ function save_(db) {
 function status_(token) {
   const db = load_(); let current = null;
   try { current = sessionFromDb_(db, token); } catch (_) {}
-  return { ok: true, apiVersion: 10, needsBootstrap: db.users.length === 0, authenticated: Boolean(current), usuario: current };
+  return { ok: true, apiVersion: 11, needsBootstrap: db.users.length === 0, authenticated: Boolean(current), usuario: current };
 }
 
 // One durable commit per batch, with a receipt for every operation (SK/Plaza model).
@@ -361,7 +363,14 @@ function operationDone_(db,id){return Boolean(id)&&db.processedOperations.indexO
 function markOperation_(db,id){if(!id)return;db.processedOperations.push(String(id));if(db.processedOperations.length>20000)db.processedOperations=db.processedOperations.slice(-10000);}
 function requireAdmin_(u){if(!u||u.rol!=="ADMINISTRADOR")throw new Error("Esta operación requiere rol administrador.");}
 function requirePrincipal_(u){requireAdmin_(u);if(u.protegido!==true)throw new Error("Solo la cuenta principal puede administrar accesos.");}
-function usersList_(u){requirePrincipal_(u);return {ok:true,users:load_().users.map(x=>({usuario:x.usuario,nombre:x.nombre,rol:x.rol,activo:x.activo,protegido:x.protegido===true,creado:x.creado}))};}
+function usersList_(actor){
+  requirePrincipal_(actor);
+  const users=load_().users.map(u=>({
+    usuario:u.usuario,nombre:u.nombre,rol:u.rol,activo:u.activo,protegido:u.protegido===true,
+    creado:u.creado||"",personId:u.personId,documento:u.documento
+  }));
+  return {ok:true,users:users};
+}
 function accessRole_(value){
   const role=String(value||"").toUpperCase();
   if(role!=="OPERADOR"&&role!=="ADMINISTRADOR")throw new Error("Rol no válido.");
@@ -377,42 +386,133 @@ function addLocalAccessUser_(db,usuario,nombre,password,rol,person){
 function userCreate_(b,a){
   requirePrincipal_(a);
   return locked_(db=>{
+    requirePrincipal_(sessionFromDb_(db,b.token));
     addLocalAccessUser_(db,required_(b.usuario,"usuario").toLowerCase(),b.nombre,b.password,b.rol||"OPERADOR");
+    db.accessInvitations=pendingAccessInvitations_(db);
     return {ok:true};
   });
 }
-function userResetPassword_(b,a){requirePrincipal_(a);return locked_(db=>{const u=db.users.find(x=>x.usuario===required_(b.usuario,"usuario").toLowerCase());if(!u)throw new Error("Usuario no encontrado.");u.salt=token_();u.hash=hash_(u.salt+password_(b.password));return {ok:true};});}
-function userSetActive_(b,a){requirePrincipal_(a);return locked_(db=>{const usuario=required_(b.usuario,"usuario").toLowerCase();const u=db.users.find(x=>x.usuario===usuario);if(!u)throw new Error("Usuario no encontrado.");if((usuario===a.usuario||u.protegido===true)&&b.activo===false)throw new Error("La cuenta administradora principal no puede desactivarse.");u.activo=b.activo===true;return {ok:true};});}
+function userResetPassword_(body,actor){
+  requirePrincipal_(actor);
+  return locked_(db=>{
+    const principal=sessionFromDb_(db,body.token);
+    requirePrincipal_(principal);
+    if(required_(body.usuario,"usuario").toLowerCase()!==principal.usuario){
+      throw new Error("Genera un enlace para que el funcionario elija su contraseña en privado.");
+    }
+    const user=db.users.find(u=>u.usuario===principal.usuario);
+    user.salt=token_();
+    user.hash=hash_(user.salt+password_(body.password));
+    const current=hash_(body.token);
+    db.sessions=db.sessions.filter(s=>s.usuario!==user.usuario||s.tokenHash===current);
+    return {ok:true};
+  });
+}
+// Do not act on a replacement account when a previous list is still open.
+function managedAccount_(db,body){
+  const actor=sessionFromDb_(db,body.token);
+  requirePrincipal_(actor);
+  const login=required_(body.usuario,"usuario").toLowerCase();
+  const user=db.users.find(u=>u.usuario===login);
+  if(!user||body.creado!==(user.creado||""))throw new Error("El acceso cambió. Actualiza la lista y vuelve a seleccionarlo.");
+  if(user.protegido||login===actor.usuario)throw new Error("La cuenta principal está protegida.");
+  return user;
+}
+function cancelAccountAccess_(db,user){
+  db.sessions=db.sessions.filter(s=>s.usuario!==user.usuario);
+  // Filter before removing the user so a superseded sign-up link can never revive.
+  db.accessInvitations=pendingAccessInvitations_(db).filter(row=>row.kind!=="reset"||row.usuario!==user.usuario);
+}
+function userDelete_(body,actor){
+  requirePrincipal_(actor);
+  if(body.confirmed!==true)throw new Error("Confirma que deseas eliminar el acceso a Explosivos.");
+  return locked_(db=>{
+    const user=managedAccount_(db,body);
+    cancelAccountAccess_(db,user);
+    db.users=db.users.filter(u=>u!==user);
+    return {ok:true,deleted:user.usuario};
+  });
+}
+function userSetActive_(body,actor){
+  requirePrincipal_(actor);
+  if(typeof body.activo!=="boolean")throw new Error("Estado de acceso inválido.");
+  return locked_(db=>{
+    // Clients predating API 11 do not include the creation timestamp for this operation.
+    if(body.creado===undefined){
+      const old=db.users.find(u=>u.usuario===body.usuario);
+      body.creado=old&&old.creado||"";
+    }
+    const user=managedAccount_(db,body);
+    if(!body.activo)cancelAccountAccess_(db,user);
+    user.activo=body.activo;
+    return {ok:true};
+  });
+}
 
 function accessSearchText_(value){
-  return String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+  return String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/\s+/g," ");
+}
+function accessDocument_(value){
+  return String(value||"").normalize("NFKC").replace(/[.\s-]/g,"").toUpperCase();
 }
 function activeAccessPeople_(){
   return readCentralPersonal_()
     .filter(p=>p&&!p.deleted&&p.active!==false&&p.activo!==false&&p.id)
     .map(p=>({id:String(p.id),documento:String(p.documento||p.document||"").trim(),nombre:centralPersonName_(p)}))
-    .filter(p=>p.documento&&p.nombre);
+    .filter(p=>accessDocument_(p.documento)&&p.nombre);
+}
+function searchDirectory_(directory,value){
+  const query=accessSearchText_(value).slice(0,100),document=accessDocument_(query);
+  const terms=query.split(" ");
+  const found=document.length<2?[]:directory.filter(p=>{
+    const name=accessSearchText_(p.nombre),doc=accessDocument_(p.documento);
+    return doc.includes(document)||terms.every(term=>name.includes(term));
+  });
+  // Exact matches must not be hidden past the first page.
+  const rank=p=>accessDocument_(p.documento)===document?0:accessSearchText_(p.nombre)===query?1:2;
+  found.sort((a,b)=>rank(a)-rank(b)||a.nombre.localeCompare(b.nombre,"es"));
+  return {ok:true,total:directory.length,matches:found.length,people:found.slice(0,20)};
 }
 function accessPeopleSearch_(body,actor){
   requirePrincipal_(actor);
-  const query=accessSearchText_(body.query);
-  if(query.length<2)return {ok:true,people:[]};
-  const people=activeAccessPeople_().filter(p=>accessSearchText_(p.nombre).includes(query)||p.documento.toLowerCase().includes(query));
-  return {ok:true,people:people.slice(0,20)};
+  return searchDirectory_(activeAccessPeople_(),body.query);
+}
+// Editor-only health check. No session, identity, invitation or inventory data is logged or written.
+function verificarDirectorioSKWeb(){
+  const directory=activeAccessPeople_();
+  const sample=directory.find(p=>accessDocument_(p.documento).length>=2&&p.nombre.length>2);
+  if(!sample)throw new Error("Personal de SK Web no devolvió funcionarios activos con documento.");
+  const docs=searchDirectory_(directory,sample.documento);
+  const names=searchDirectory_(directory,sample.nombre);
+  if(!docs.people.some(p=>p.id===sample.id)||!names.people.some(p=>p.id===sample.id)){
+    throw new Error("No se pudo verificar la búsqueda de Personal por nombre y documento.");
+  }
+  Logger.log("Personal de SK Web: "+directory.length+" fichas activas. Búsquedas por nombre y documento correctas.");
 }
 function accessPerson_(id,documento){
-  const matches=activeAccessPeople_().filter(p=>p.id===id||p.documento.toLowerCase()===documento.toLowerCase());
-  if(matches.length!==1||matches[0].id!==id||matches[0].documento!==documento){
+  const doc=accessDocument_(documento);
+  const matches=activeAccessPeople_().filter(p=>p.id===id||accessDocument_(p.documento)===doc);
+  if(matches.length!==1||matches[0].id!==id||accessDocument_(matches[0].documento)!==doc){
     throw new Error("Verifica el documento y que el funcionario siga activo en Personal de SK Web.");
   }
   return matches[0];
 }
 function personHasAccessAccount_(db,personId,documento){
-  const login=documento.toLowerCase();
-  return db.users.some(u=>u.personId===personId||u.usuario===login||String(u.documento||"").toLowerCase()===login);
+  const doc=accessDocument_(documento);
+  return db.users.some(u=>u.personId===personId||accessDocument_(u.usuario)===doc||accessDocument_(u.documento)===doc);
 }
 function pendingAccessInvitations_(db){
-  return (db.accessInvitations||[]).filter(row=>Date.parse(row.expiresAt)>Date.now()&&!personHasAccessAccount_(db,row.personId,row.documento));
+  return (db.accessInvitations||[]).filter(row=>{
+    if(!(Date.parse(row.expiresAt)>Date.now()))return false;
+    if(row.kind==="reset")return db.users.some(u=>u.usuario===row.usuario&&u.activo&&!u.protegido&&(u.creado||"")===row.creado);
+    // Links issued by API 10 have no kind field and only allow registration.
+    return (!row.kind||row.kind==="new")&&!personHasAccessAccount_(db,row.personId,row.documento);
+  });
+}
+function issueAccessLink_(db,pending,details){
+  const token=token_()+token_(),id=token_(),expiresAt=new Date(Date.now()+24*3600000).toISOString();
+  db.accessInvitations=pending.concat([Object.assign({id:id,tokenHash:hash_(token),expiresAt:expiresAt},details)]);
+  return {ok:true,id:id,token:token,expiresAt:expiresAt};
 }
 function accessInvitationCreate_(body,actor){
   requirePrincipal_(actor);
@@ -420,18 +520,25 @@ function accessInvitationCreate_(body,actor){
   return locked_(db=>{
     requirePrincipal_(sessionFromDb_(db,body.token));
     const person=accessPerson_(id,documento);
-    if(personHasAccessAccount_(db,id,documento))throw new Error("Ya existe una cuenta para este funcionario. Revisa los usuarios registrados.");
-    const invitations=pendingAccessInvitations_(db).filter(row=>row.personId!==id&&row.documento.toLowerCase()!==documento.toLowerCase());
-    const token=token_()+token_(),expiresAt=new Date(Date.now()+24*3600000).toISOString();
-    invitations.push({id:token_(),tokenHash:hash_(token),personId:id,documento:documento,nombre:person.nombre,rol:rol,expiresAt:expiresAt});
-    db.accessInvitations=invitations;
-    return {ok:true,token:token,expiresAt:expiresAt};
+    if(personHasAccessAccount_(db,id,documento))throw new Error("El funcionario ya tiene acceso. Genera su enlace de contraseña en la lista de usuarios.");
+    const pending=pendingAccessInvitations_(db).filter(row=>row.kind==="reset"||(row.personId!==id&&accessDocument_(row.documento)!==accessDocument_(documento)));
+    return issueAccessLink_(db,pending,{kind:"new",personId:id,documento:person.documento,nombre:person.nombre,rol:rol});
+  });
+}
+function accessPasswordCreate_(body,actor){
+  requirePrincipal_(actor);
+  return locked_(db=>{
+    const user=managedAccount_(db,body);
+    if(!user.activo)throw new Error("Activa el acceso antes de generar un enlace.");
+    if(user.personId)accessPerson_(user.personId,user.documento);
+    const pending=pendingAccessInvitations_(db).filter(row=>row.kind!=="reset"||row.usuario!==user.usuario);
+    return issueAccessLink_(db,pending,{kind:"reset",usuario:user.usuario,creado:user.creado||"",documento:user.documento||user.usuario,nombre:user.nombre,rol:user.rol});
   });
 }
 function accessInvitationsList_(actor){
   requirePrincipal_(actor);
   const invitations=pendingAccessInvitations_(load_()).map(row=>({
-    id:row.id,documento:row.documento,nombre:row.nombre,rol:row.rol,expiresAt:row.expiresAt
+    id:row.id,kind:row.kind||"new",usuario:row.usuario,documento:row.documento,nombre:row.nombre,rol:row.rol,expiresAt:row.expiresAt
   }));
   return {ok:true,invitations:invitations};
 }
@@ -455,10 +562,20 @@ function accessInvitationAccept_(body){
     const pending=pendingAccessInvitations_(db);
     const invitation=pending.find(row=>row.tokenHash===tokenHash);
     if(!invitation)throw new Error(unavailable);
+    const password=password_(body.password);
+    if(password!==body.password)throw new Error("Evita espacios al principio o al final de la contraseña.");
+    if(invitation.kind==="reset"){
+      const user=db.users.find(u=>u.usuario===invitation.usuario);
+      if(user.personId)accessPerson_(user.personId,user.documento);
+      cancelAccountAccess_(db,user);
+      user.salt=token_();
+      user.hash=hash_(user.salt+password);
+      return {ok:true,usuario:user.usuario};
+    }
     const person=accessPerson_(invitation.personId,invitation.documento);
-    const usuario=person.documento.toLowerCase();
-    addLocalAccessUser_(db,usuario,person.nombre,body.password,invitation.rol,person);
-    db.accessInvitations=pending.filter(row=>row.id!==invitation.id);
+    const usuario=accessDocument_(person.documento).toLowerCase();
+    addLocalAccessUser_(db,usuario,person.nombre,password,invitation.rol,person);
+    db.accessInvitations=pendingAccessInvitations_(db);
     return {ok:true,usuario:usuario};
   });
 }
@@ -479,12 +596,27 @@ function json_(v){return ContentService.createTextOutput(JSON.stringify(v)).setM
 
 // La base de Personal pertenece a SK Web. Este proyecto solo la lee.
 function readCentralPersonal_(){
-  const explicit=PropertiesService.getScriptProperties().getProperty("SK_PERSONAL_FILE_ID");let file;
-  if(explicit)file=DriveApp.getFileById(explicit);
-  else {const files=DriveApp.getFilesByName("sk-web-central.json"),matches=[];while(files.hasNext())matches.push(files.next());if(matches.length!==1)throw new Error("Configura SK_PERSONAL_FILE_ID con el archivo central de SK Admin para consultar Personal.");file=matches[0];}
-  const data=JSON.parse(file.getBlob().getDataAsString("UTF-8"));
-  if(!Array.isArray(data.personal))throw new Error("La base central no contiene Personal.");
-  return data.personal;
+  const explicit=PropertiesService.getScriptProperties().getProperty("SK_PERSONAL_FILE_ID");
+  const candidates=[];
+  if(explicit){
+    try{candidates.push(DriveApp.getFileById(explicit));}
+    catch(_){throw new Error("No se puede consultar Personal. Revisa SK_PERSONAL_FILE_ID y el permiso de lectura en Drive.");}
+  }else{
+    // Match SK Web's central-file selection. Never use a local or external roster as a substitute.
+    const files=DriveApp.getFilesByName("sk-web-central.json");
+    while(files.hasNext())candidates.push(files.next());
+    candidates.sort((a,b)=>b.getLastUpdated().getTime()-a.getLastUpdated().getTime());
+  }
+  if(!candidates.length)throw new Error("No se encontró la base central de SK Web. Revisa el permiso de lectura de Personal en Drive.");
+  for(const file of candidates){
+    let data;
+    try{data=JSON.parse(file.getBlob().getDataAsString("UTF-8"));}
+    catch(_){continue;}
+    if(!data||typeof data!=="object"||Array.isArray(data))continue;
+    if(!Array.isArray(data.personal))throw new Error("La base central de SK Web no contiene Personal.");
+    return data.personal;
+  }
+  throw new Error("No se pudo leer la base central de SK Web. Comprueba el archivo y los permisos de Personal.");
 }
 function centralPersonName_(person){
   return String(person.nombre||[person.primerNombre,person.segundoNombre,person.primerApellido,person.segundoApellido].filter(Boolean).join(" ")).trim();
@@ -500,5 +632,3 @@ function externalUpsert_(p,usuario,operationId,batchDb){
  if(internal.some(function(row){return row.documento===person.documento;}))throw new Error("El documento ya pertenece a Personal de SK Admin.");
  return mutate_(batchDb,function(db){if(operationDone_(db,operationId))return {ok:true,repeated:true};db.externalPeople=db.externalPeople||[];const existing=db.externalPeople.find(function(row){return row.documento===person.documento;});const now=iso_();if(existing)Object.assign(existing,person,{updatedAt:now,updatedBy:usuario});else db.externalPeople.push(Object.assign({},person,{createdAt:now,createdBy:usuario}));markOperation_(db,operationId);return {ok:true,person:person};});
 }
-
-

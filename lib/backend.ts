@@ -13,7 +13,7 @@ class ConnectionError extends Error {}
 export function isTransientSyncError(error: unknown) { return error instanceof ConnectionError; }
 async function request(action:string,data:Record<string,unknown>={},expectedToken?:string):Promise<ApiResult>{
  const url=apiUrl();if(!url)throw new Error("La aplicación aún no está conectada al servidor de la empresa.");
- const token=localStorage.getItem("control_explosivos_token")||"";
+ const token=action==="accessInvitationAccept"?"":localStorage.getItem("control_explosivos_token")||"";
  if(expectedToken!==undefined&&token!==expectedToken)throw new Error("La sesión cambió. Vuelve a sincronizar con tu sesión actual.");
  let response:Response;
  try{response=await fetch(url,{method:"POST",body:new URLSearchParams({payload:JSON.stringify({action,token,...data})}),signal:AbortSignal.timeout(45000)});}
@@ -29,7 +29,7 @@ async function request(action:string,data:Record<string,unknown>={},expectedToke
  return result;
 }
 function useSession(result:ApiResult){localStorage.setItem("control_explosivos_token",result.token);localStorage.setItem("control_explosivos_user",JSON.stringify(result.usuario));return result;}
-async function refreshAccess(token:string){try{const result=await request("status");if(localStorage.getItem("control_explosivos_token")!==token)return;if(result.authenticated&&result.usuario){const serialized=JSON.stringify(result.usuario),changed=localStorage.getItem("control_explosivos_user")!==serialized;localStorage.setItem("control_explosivos_user",serialized);deviceAccess.refresh(token,{token,usuario:result.usuario});if(changed)window.dispatchEvent(new Event("explosivos-access-updated"));}else if(result.authenticated===false){logout();window.dispatchEvent(new Event("explosivos-access-updated"));}}catch{}}
+async function refreshAccess(token:string){try{const result=await request("status");if(localStorage.getItem("control_explosivos_token")!==token)return;if(result.authenticated&&result.usuario){const serialized=JSON.stringify(result.usuario),changed=localStorage.getItem("control_explosivos_user")!==serialized;localStorage.setItem("control_explosivos_user",serialized);deviceAccess.refresh(token,{token,usuario:result.usuario});if(changed)window.dispatchEvent(new Event("explosivos-access-updated"));}else if(result.authenticated===false){deviceAccess.revokeToken(token);logout();window.dispatchEvent(new Event("explosivos-access-updated"));}}catch{}}
 export async function getStatus(){
  const token=localStorage.getItem("control_explosivos_token")||"";
  let user:ApiResult|null=null;
@@ -213,34 +213,81 @@ export async function deleteRecordConfirmed(tipo:string,record:Record<string,unk
  });
 }
 export const pendingOperations=async()=> (await getOperations()).length;
-export async function listUsers(){return (await request("usersList")).users;}export async function createUser(usuario:string,nombre:string,password:string,rol:string){return request("userCreate",{usuario,nombre,password,rol});}export async function resetUserPassword(usuario:string,password:string){return request("userResetPassword",{usuario,password});}export async function setUserActive(usuario:string,activo:boolean){return request("userSetActive",{usuario,activo});}
-
+export type AccessUser = {
+  usuario: string; nombre: string; rol: string; activo: boolean; protegido?: boolean;
+  creado?: string; personId?: string; documento?: string;
+};
 export type AccessRole = "OPERADOR" | "ADMINISTRADOR";
 export type AccessPerson = { id: string; documento: string; nombre: string };
-export type AccessInvitation = AccessPerson & { rol: AccessRole; expiresAt: string };
+export type AccessInvitation = AccessPerson & {
+  rol: AccessRole; expiresAt: string; usuario?: string; kind?: "new" | "reset";
+};
+type AccessLink = { id: string; token: string; expiresAt: string };
 
 async function invitationRequest(action: string, data: Record<string, unknown> = {}) {
-  if (!navigator.onLine) throw new Error("Conéctate a internet para gestionar el enlace de acceso.");
+  if (!navigator.onLine) throw new Error("Conéctate a internet para gestionar los accesos a Explosivos.");
+  const session = action === "accessInvitationAccept" ? undefined : localStorage.getItem("control_explosivos_token") || "";
   try {
-    return await request(action, data);
+    return await request(action, data, session);
   } catch (error) {
     if (error instanceof ApiRejection && /operación no reconocida/i.test(error.message)) {
-      throw new Error("El servidor de Explosivos aún no tiene habilitadas las invitaciones.");
+      throw new Error("El servicio de Explosivos todavía no tiene esta actualización de Accesos.");
+    }
+    if (error instanceof ConnectionError) {
+      throw new Error("Sin respuesta de Explosivos. Verifica la conexión y actualiza la lista antes de repetir la operación.");
     }
     throw error;
   }
 }
 
-export async function searchAccessPeople(query: string): Promise<AccessPerson[]> {
-  const result = await invitationRequest("accessPeopleSearch", { query });
-  if (!Array.isArray(result.people)) throw new Error("No se pudo confirmar la consulta a Personal.");
-  return result.people;
+export async function listUsers(): Promise<AccessUser[]> {
+  const result = await invitationRequest("usersList");
+  if (!Array.isArray(result.users)) throw new Error("No se pudo confirmar la lista de accesos.");
+  return result.users;
 }
 
-export async function createAccessInvitation(person: AccessPerson, rol: AccessRole): Promise<{ token: string; expiresAt: string }> {
-  const result = await invitationRequest("accessInvitationCreate", { personId: person.id, documento: person.documento, rol });
-  if (!result.token || !result.expiresAt) throw new Error("El servidor no confirmó el enlace de acceso.");
-  return { token: result.token, expiresAt: result.expiresAt };
+export async function resetUserPassword(usuario: string, password: string) {
+  await invitationRequest("userResetPassword", { usuario, password });
+  deviceAccess.remove(usuario);
+}
+
+function accountReference(user: AccessUser) {
+  return { usuario: user.usuario, creado: user.creado || "" };
+}
+
+export async function setUserActive(user: AccessUser, activo: boolean) {
+  await invitationRequest("userSetActive", { ...accountReference(user), activo });
+  if (!activo) deviceAccess.remove(user.usuario);
+}
+
+export async function deleteUserAccess(user: AccessUser): Promise<void> {
+  const result = await invitationRequest("userDelete", { ...accountReference(user), confirmed: true });
+  if (result.deleted !== user.usuario) throw new Error("No se pudo confirmar la eliminación. Actualiza la lista.");
+  deviceAccess.remove(user.usuario);
+}
+
+export async function searchAccessPeople(query: string): Promise<{people: AccessPerson[]; total: number; matches: number}> {
+  const result = await invitationRequest("accessPeopleSearch", { query });
+  if (!Array.isArray(result.people) || !Number.isInteger(result.total) || !Number.isInteger(result.matches)) {
+    throw new Error("El servidor no confirmó la búsqueda en Personal de SK Web. Vuelve a consultar en unos momentos.");
+  }
+  return { people: result.people, total: result.total, matches: result.matches };
+}
+
+async function issueLink(action: string, data: Record<string, unknown>): Promise<AccessLink> {
+  const { token, id, expiresAt } = await invitationRequest(action, data);
+  if (!id || !/^[a-f0-9]{64}$/i.test(token) || !Number.isFinite(Date.parse(expiresAt))) {
+    throw new Error("El servidor no confirmó el enlace. Actualiza los enlaces pendientes.");
+  }
+  return { token, id, expiresAt };
+}
+
+export function createAccessInvitation(person: AccessPerson, rol: AccessRole) {
+  return issueLink("accessInvitationCreate", { personId: person.id, documento: person.documento, rol });
+}
+
+export function createPasswordInvitation(user: AccessUser) {
+  return issueLink("accessPasswordCreate", accountReference(user));
 }
 
 export async function listAccessInvitations(): Promise<AccessInvitation[]> {
@@ -262,6 +309,8 @@ export function buildAccessInvitationUrl(token: string): string {
 export async function acceptAccessInvitation(inviteToken: string, password: string): Promise<string> {
   const result = await invitationRequest("accessInvitationAccept", { inviteToken, password, token: "" });
   if (typeof result.usuario !== "string" || !result.usuario) throw new Error("El servidor no confirmó la activación.");
+  // No admin session or browser storage is required to set a password.
+  try { deviceAccess.remove(result.usuario); } catch { /* Storage may be blocked on this device. */ }
   return result.usuario;
 }
 
