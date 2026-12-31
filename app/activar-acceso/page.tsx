@@ -1,23 +1,28 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { acceptAccessInvitation } from "@/lib/backend";
 
+function watchInvitation(listener: () => void) {
+  window.addEventListener("hashchange", listener);
+  return () => window.removeEventListener("hashchange", listener);
+}
+
+function readToken(): string | null {
+  return new URLSearchParams(window.location.hash.slice(1)).get("invite") || "";
+}
+
 export default function ActivarAcceso() {
-  const [token, setToken] = useState<string | null>(null);
+  const token = useSyncExternalStore(watchInvitation, readToken, () => null);
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [username, setUsername] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
-
-  useEffect(() => {
-    setToken(new URLSearchParams(window.location.hash.slice(1)).get("invite") || "");
-  }, []);
 
   async function activate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -38,7 +43,6 @@ export default function ActivarAcceso() {
       setUsername(account);
       setPassword("");
       setConfirmation("");
-      setToken("");
       window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo confirmar la activación.");
